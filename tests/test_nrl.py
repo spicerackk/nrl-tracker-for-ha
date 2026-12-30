@@ -41,6 +41,15 @@ async def test_season(hass, freezer, nrl, add_team, now, draws, state, date):
     assert (got.attributes.get("date") or "")[:10] == (date or "")
 
 
+async def test_other_teams_matches(hass, freezer, nrl, add_team):
+    """nrl.com sends every match when the team isn't in the competition that year."""
+    freezer.move_to(at(2026, 12, 30))
+    nrl.draws = {2026: [match("Post", "2026-10-03T04:05:00Z", STORM, TITANS, (6, 60))], 2025: [match("Post", "2025-11-08T04:05:00Z", EELS, TITANS, (20, 4))]}
+    await add_team()
+    got = hass.states.get(EELS_SENSOR)
+    assert got.attributes["date"][:4] == "2025" and got.attributes["team_score"] == 20
+
+
 async def test_new_year_in_sydney(hass, freezer, nrl, add_team):
     """The year is the house's, not UTC's."""
     await hass.config.async_set_time_zone("Australia/Sydney")

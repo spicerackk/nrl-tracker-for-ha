@@ -1,6 +1,7 @@
 {
   "domain": "nrl_scores",
   "name": "NRL Tracker for Home Assistant",
+  "categories": ["media_entertainment"],
   "codeowners": ["@spicerackk"],
   "config_flow": true,
   "dependencies": ["frontend", "http"],

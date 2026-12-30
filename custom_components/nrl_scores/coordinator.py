@@ -136,11 +136,19 @@ class NRLDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if isinstance(m, dict) and m.get("type", "Match") == "Match"
         ]
 
+    async def _own(self, season: int) -> list[dict[str, Any]]:
+        """Fetch this team's matches. nrl.com ignores the team in competitions it isn't playing in."""
+        return [
+            m
+            for m in await self._draw(season, f"&team={self.team_id}")
+            if self.team_id
+            in ((m.get("homeTeam") or {}).get("teamId"), (m.get("awayTeam") or {}).get("teamId"))
+        ]
+
     async def _current_season(self, now: datetime) -> tuple[int, list[dict[str, Any]]]:
         """Return this year's fixtures, or next year's once this season is over."""
         year = dt_util.as_local(now).year
-        team = f"&team={self.team_id}"
-        matches = await self._draw(year, team)
+        matches = await self._own(year)
 
         def finished(match: dict[str, Any]) -> bool:
             if match.get("matchMode") != MATCH_MODE_POST:
@@ -150,14 +158,14 @@ class NRLDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         if all(finished(match) for match in matches):
             try:
-                following = await self._draw(year + 1, team)
+                following = await self._own(year + 1)
             except (aiohttp.ClientError, ValueError):
                 following = []
             if following:
                 return year + 1, following
         if not matches:
             # Early in the year the new draw may not be out, so keep last season
-            return year - 1, await self._draw(year - 1, team)
+            return year - 1, await self._own(year - 1)
         return year, matches
 
     async def _update_ladder(self, season: int, over: bool, now: datetime) -> None:
