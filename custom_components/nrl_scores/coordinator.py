@@ -8,6 +8,7 @@ import async_timeout
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt as dt_util
 from homeassistant.config_entries import ConfigEntry
 
 from .const import (
@@ -15,7 +16,6 @@ from .const import (
     CONF_TEAM,
     CONF_TEAM_ID,
     COMPETITION_ID,
-    SEASON,
     SCAN_INTERVAL_DEFAULT,
     SCAN_INTERVAL_LIVE,
     NRL_API_URL,
@@ -43,24 +43,53 @@ class NRLDataUpdateCoordinator(DataUpdateCoordinator):
             update_interval=self.update_interval,
         )
 
+    async def _fetch_draw(self, session, competition, season) -> list:
+        """Fetch this team's fixtures for one season. A season that isn't out yet is a 404."""
+        url = NRL_API_URL.format(
+            competition=competition, season=season, team_id=self.team_id
+        )
+        async with session.get(url) as response:
+            if response.status == 404:
+                return []
+            response.raise_for_status()
+            data = await response.json()
+            return data.get("fixtures") or []
+
+    async def _current_season(self, session, competition) -> tuple[int, list]:
+        """Return this year's fixtures, or next year's once this season is over."""
+        now = dt_util.now()
+        fixtures = await self._fetch_draw(session, competition, now.year)
+        if not fixtures:
+            # Early in the year the new draw may not be out, so keep last season
+            return now.year - 1, await self._fetch_draw(
+                session, competition, now.year - 1
+            )
+
+        def finished(match: dict) -> bool:
+            if match.get("matchMode") != MATCH_MODE_POST:
+                return False
+            kick_off = dt_util.parse_datetime(
+                (match.get("clock") or {}).get("kickOffTimeLong") or ""
+            )
+            return kick_off is None or now - kick_off > timedelta(days=7)
+
+        if all(finished(match) for match in fixtures):
+            try:
+                following = await self._fetch_draw(session, competition, now.year + 1)
+            except aiohttp.ClientError:
+                following = []
+            if following:
+                return now.year + 1, following
+        return now.year, fixtures
+
     async def _async_update_data(self) -> dict:
         """Fetch data from NRL API."""
         competition = self.entry.data.get("comp_id", COMPETITION_ID)
         
-        url = NRL_API_URL.format(
-            competition=competition,
-            season=SEASON,
-            team_id=self.team_id
-        )
-
         try:
             async with async_timeout.timeout(15):
                 async with aiohttp.ClientSession() as session:
-                    async with session.get(url) as response:
-                        response.raise_for_status()
-                        data = await response.json()
-                        
-                    fixtures = data.get("fixtures", [])
+                    season, fixtures = await self._current_season(session, competition)
                     if not fixtures:
                         return {}
                     
@@ -82,7 +111,7 @@ class NRLDataUpdateCoordinator(DataUpdateCoordinator):
                             except:
                                 pass
                         
-                        round_url = f"https://www.nrl.com/draw/data?competition={competition}&season={SEASON}"
+                        round_url = f"https://www.nrl.com/draw/data?competition={competition}&season={season}"
                         if round_num:
                             round_url += f"&round={round_num}"
                             

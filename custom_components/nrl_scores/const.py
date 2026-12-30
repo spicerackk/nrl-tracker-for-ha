@@ -3,7 +3,6 @@ from __future__ import annotations
 
 DOMAIN = "nrl_scores"
 COMPETITION_ID = 111
-SEASON = 2026
 
 CONF_TEAM = "team"
 CONF_TEAM_ID = "team_id"
