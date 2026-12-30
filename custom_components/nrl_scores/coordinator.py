@@ -159,7 +159,7 @@ class NRLDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if all(finished(match) for match in matches):
             try:
                 following = await self._own(year + 1)
-            except (aiohttp.ClientError, ValueError):
+            except (aiohttp.ClientError, OSError, ValueError):
                 following = []
             if following:
                 return year + 1, following
@@ -175,7 +175,7 @@ class NRLDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return
         try:
             data = await self._get(f"/ladder/data?competition={self.competition}&season={season}")
-        except (aiohttp.ClientError, ValueError) as err:
+        except (aiohttp.ClientError, OSError, ValueError) as err:
             _LOGGER.debug("The ladder isn't available right now: %s", err)
             return
         self._ladder = (data or {}).get("positions") or []
@@ -200,7 +200,7 @@ class NRLDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._detail = {}  # never show another match's plays
         try:
             data = await self._get(f"{address.path.rstrip('/')}/data")
-        except (aiohttp.ClientError, ValueError) as err:
+        except (aiohttp.ClientError, OSError, ValueError) as err:
             _LOGGER.debug("Match details aren't available right now: %s", err)
             return
         self._detail, self._detail_for = data or {}, key
@@ -219,13 +219,15 @@ class NRLDataUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 fixtures = await self._draw(
                     season, f"&round={number.group(1)}" if number else ""
                 )
+                if not number and match.get("roundTitle"):
+                    fixtures = [f for f in fixtures if f.get("roundTitle") == match.get("roundTitle")]
                 await self._update_detail(match)
                 await self._update_ladder(
                     season, match.get("matchMode") == MATCH_MODE_POST, now
                 )
         except TimeoutError as err:
             raise UpdateFailed("nrl.com took too long to answer") from err
-        except (aiohttp.ClientError, ValueError) as err:
+        except (aiohttp.ClientError, OSError, ValueError) as err:
             raise UpdateFailed(f"Couldn't read nrl.com: {err}") from err
 
         self.update_interval = choose_interval([*matches, *fixtures], now)

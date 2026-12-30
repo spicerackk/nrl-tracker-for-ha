@@ -464,13 +464,13 @@ const DEFAULTS = {
   show_advanced_plays: false, max_key_plays: 5, show_event_tries: true, show_event_conversions: true, show_event_penalty_goals: true, show_event_sin_bins: true,
   show_advanced_stats: false, show_stat_possession: true, show_stat_completion: true,
 };
-const switches = (...names) => names.map((name) => ({ name, selector: { boolean: {} } }));
+const switches = (...names) => names.map((name) => ({ name, default: DEFAULTS[name], selector: { boolean: {} } }));
 const group = (title, schema) => ({ type: 'expandable', name: '', title, flatten: true, schema });
 const SCHEMA = [
   { name: 'entity', required: true, selector: { entity: { filter: { integration: 'nrl_scores', domain: 'sensor' } } } },
   group('What the card shows', switches('show_round_name', 'show_stadium', 'show_logos', 'show_countdown', 'show_form', 'show_table_position')),
   group('Entire round', switches('show_entire_round', 'hide_upcoming_matches', 'show_fixture_ladder', 'show_fixture_date')),
-  group('Key plays', [...switches('show_advanced_plays', 'show_event_tries', 'show_event_conversions', 'show_event_penalty_goals', 'show_event_sin_bins'), { name: 'max_key_plays', selector: { number: { min: 0, max: 50, mode: 'box' } } }]),
+  group('Key plays', [...switches('show_advanced_plays', 'show_event_tries', 'show_event_conversions', 'show_event_penalty_goals', 'show_event_sin_bins'), { name: 'max_key_plays', default: DEFAULTS.max_key_plays, selector: { number: { min: 0, max: 50, mode: 'box' } } }]),
   group('Match stats', switches('show_advanced_stats', 'show_stat_possession', 'show_stat_completion')),
 ];
 

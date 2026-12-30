@@ -216,3 +216,26 @@ def test_every_competition_has_teams():
     assert set(COMPETITIONS) == set(TEAMS)
     assert all(len(set(t.values())) == len(t) for t in TEAMS.values())
     assert len(TEAMS["111"]) == 18
+
+
+async def test_finals_round_fixtures(hass, freezer, nrl, add_team):
+    """Non-numbered rounds like Finals only include that round's fixtures."""
+    freezer.move_to(at(2027, 9, 10))
+    r1 = match("Post", "2027-02-28T02:15:00Z", EELS, TITANS, (20, 10), 1)
+    finals = {**match("Pre", "2027-09-12T06:00:00Z", EELS, STORM, number=28), "roundTitle": "Finals Week 1"}
+    nrl.draws = {2027: [r1, finals]}
+    await add_team()
+    fixtures = hass.states.get(EELS_SENSOR).attributes["round_fixtures"]
+    assert len(fixtures) == 1
+    assert fixtures[0]["away_team"] == "Storm"
+
+
+async def test_oserror_handled_cleanly(hass, freezer, aioclient_mock, add_team, caplog):
+    """An OSError (e.g. no network interface) retries cleanly without Unexpected error."""
+    import re
+
+    freezer.move_to(at(2026, 12, 30))
+    aioclient_mock.get(re.compile(r"https://www\.nrl\.com/.*"), exc=OSError(19, "No such device"))
+    entry = await add_team()
+    assert entry.state.value == "setup_retry"
+    assert "Unexpected error" not in caplog.text
