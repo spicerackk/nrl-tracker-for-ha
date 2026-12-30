@@ -1,114 +1,133 @@
 # NRL Tracker for Home Assistant
 
-![NRL Tracker Card](images/preview.png)
+![The score card and ladder card, with made-up players and results](images/preview.png)
 
-A Home Assistant custom integration and companion Lovelace cards for tracking NRL matches, scores, ladders, and advanced plays (tries, penalties, conversions, stats).
+Follow your NRL team in Home Assistant: live scores, key plays, match stats and the ladder, with two dashboard cards and events for your automations.
 
-## Features
+This is an unofficial fan project. See [About the data](#about-the-data) before you install it.
 
-- **Real-time Scores:** Follows your favorite team and updates scores live.
-- **Multi-Competition Support:** Track over 60 teams across the **NRL**, **NRLW**, **State of Origin (Men & Women)**, **Pacific Championships**, **World Cup**, and **Internationals**. Add the integration multiple times to track multiple teams!
-- **Companion Lovelace Cards:** A beautiful, responsive custom score card that displays the match state, team logos, and a live countdown to kickoff.
-- **Ladder Card:** Includes a second custom card to display the live ladder/standings.
-- **Live Advanced Plays & Stats:** Click the card to expand a detailed view streaming live tries, penalty goals, conversions, sin bins, possession %, and completion rates directly from the NRL Match Centre.
-- **Custom Event Automations:** The backend integration automatically fires Home Assistant events whenever your team scores or the match state changes.
-- **Compatibility:** Sensor attributes are compatible with standard `ha-teamtracker` lovelace cards.
+## What you get
 
-## Installation via HACS
+- **A sensor for each team you follow**, with the current or next match, the whole round, plays, stats and the ladder.
+- **11 competitions:** NRL, NRLW, men's and women's State of Origin, the Pre-Season Challenge, and men's and women's internationals, World Cups and Pacific Championships.
+- **A score card** that shows your match, or the entire round.
+- **A ladder card.**
+- **Events** when either side scores, or the match starts, reaches a break or ends.
+- **The right season.** It moves to the new draw by itself once the old season is over.
+- Attributes that work with [ha-teamtracker](https://github.com/vasqued2/ha-teamtracker) cards.
 
-1. Open HACS in your Home Assistant instance.
-2. Go to **Integrations**.
-3. Click the three dots in the top right corner and select **Custom repositories**.
-4. Add the URL of this repository (`https://github.com/spicerackk/nrl-tracker-for-ha`) and select **Integration** as the category.
-5. Search for "NRL Scores" in HACS, click **Install**, and restart Home Assistant.
+## Install
 
-## Configuration
+You need Home Assistant 2026.3 or later.
 
-Once installed and you have restarted Home Assistant:
-1. Go to **Settings** > **Devices & Services**.
-2. Click **Add Integration** and search for **NRL Scores**.
-3. Select your Competition.
-4. Select the team you wish to track from the second dropdown.
+1. Open the **Marketplace** in Home Assistant (called **HACS** before 2026.11).
+2. Open the three-dot menu and choose **Custom repositories**.
+3. Add `https://github.com/spicerackk/nrl-tracker-for-ha` as an **Integration**.
+4. Find **NRL Tracker for Home Assistant**, download it, then restart Home Assistant.
+5. Go to **Settings > Devices & services > Add integration** and search for **NRL Tracker**.
+6. Choose a competition, then your team.
 
-*Note: The integration MUST be added here for the custom Lovelace cards to work!*
+Add the integration again for each extra team or competition.
 
-## Setting up the Frontend Cards
+## Cards
 
-When the integration is set up, it serves the custom card files. Tell Lovelace where to find them:
+The cards load by themselves. Edit a dashboard, choose **Add card**, and search for **NRL**. If you don't see them, refresh the browser.
 
-1. Go to **Settings** > **Dashboards** > **Three dots (top right)** > **Resources**.
-   *(If you don't see Resources, ensure Advanced Mode is enabled in your user profile).*
-2. Add the Score Card URL: `/nrl_scores_frontend/nrl-score-card.js?v=2.0` (JavaScript Module)
-3. Add the Ladder Card URL: `/nrl_scores_frontend/nrl-ladder-card.js?v=2.0` (JavaScript Module)
-4. **Refresh your browser window (Ctrl+F5)**.
+**Updating from 1.0?** You can delete the two `/nrl_scores_frontend/` entries under **Settings > Dashboards > Resources**. They're no longer needed.
 
-## Usage & Customization
+### NRL Score Card
 
-Now you can add the cards to your dashboard!
-
-### 1. NRL Score Card
-1. Edit your dashboard and click **Add Card**.
-2. Scroll down to the bottom and select **Custom: NRL Score Card**.
-3. Select your team sensor (e.g., `sensor.nrl_brisbane_broncos`) from the dropdown.
-4. **Customize View:** Use the toggles to:
-   * Show Entire Round
-   * Hide Upcoming Matches (so you only see live/past matches)
-   * Display Advanced Stats (Possession % & Completion Rate)
-   * Display Advanced Plays (Tries, Sin Bins, etc.)
-   * Set Max Key Plays to display (defaults to the latest 5 plays)
-
-*Note: You can turn on either Advanced Plays or Advanced Stats in the settings, and you can **click anywhere on the score card** to toggle between viewing the Plays, Stats, or the default minimal view!*
-
-### 2. NRL Ladder Card
-1. Add a **Custom: NRL Ladder Card** to your dashboard.
-2. Select any NRL Score sensor you have configured using the convenient **Entity dropdown** in the visual editor. It will automatically pull the full ladder for that competition and display it beautifully on your dashboard!
-
-## Smart Home Automations
-
-This integration is built for the smart home. It fires native events to the Home Assistant event bus that you can use as triggers for your automations!
-
-### 1. Flash Lights When Your Team Scores
-Listen for the `nrl_score_update` event. This fires instantly when the score changes!
+Tap the card to see the key plays, tap again for match stats, and again to close them. The editor lets you choose what shows, how many plays to list, and whether to show the entire round.
 
 ```yaml
-trigger:
-  - platform: event
+type: custom:nrl-score-card
+entity: sensor.nrl_brisbane_broncos
+```
+
+### NRL Ladder Card
+
+Pick any NRL Tracker sensor. The card shows the ladder for that sensor's competition, with your team highlighted. Origin and internationals don't have a ladder.
+
+```yaml
+type: custom:nrl-ladder-card
+entity: sensor.nrl_brisbane_broncos
+```
+
+## The sensor
+
+| State | Meaning |
+| --- | --- |
+| `PRE` | The next match hasn't started |
+| `IN` | The match is on |
+| `POST` | The match is over. The result stays for 24 hours after kick-off, then the next match shows |
+| `NOT_FOUND` | nrl.com has no matches for this team |
+
+The sensor updates every 30 seconds during a match, every minute around kick-off, and every 30 minutes the rest of the time.
+
+## Automations
+
+### Flash the lights when your team scores
+
+`nrl_score_update` has `team`, `team_score`, `opponent_score`, `previous_team_score`, `previous_opponent_score`, `home_team`, `away_team`, `entity_id` and `scored_by`. `scored_by` is `team`, `opponent`, `both`, or empty when points are taken away.
+
+```yaml
+triggers:
+  - trigger: event
     event_type: nrl_score_update
     event_data:
       team: "Brisbane Broncos"
-condition:
-  - condition: template
-    value_template: "{{ trigger.event.data.team_score > state_attr('sensor.nrl_brisbane_broncos', 'team_score') | default(0) | int }}"
-action:
-  - service: light.turn_on
+      scored_by: team
+actions:
+  - action: light.turn_on
     target:
       entity_id: light.living_room
     data:
-      color_name: "maroon"
       flash: short
 ```
-*(Note: The condition ensures we only trigger if YOUR team scored, not the opponent).*
 
-### 2. Turn on the TV When the Match Starts
-Listen for the `nrl_match_state_change` event. This fires when the game goes from `Pre` (Upcoming) to `Live`.
+### Turn on the TV at kick-off
+
+`nrl_match_state_change` has `team`, `entity_id`, `home_team`, `away_team`, `old_state` and `new_state` (`Pre`, `Live` or `Post`), and `old_period` and `new_period` (nrl.com's own names, such as `HalfTime`).
 
 ```yaml
-trigger:
-  - platform: event
+triggers:
+  - trigger: event
     event_type: nrl_match_state_change
     event_data:
       team: "Brisbane Broncos"
-      old_state: "Pre"
-      new_state: "Live"
-action:
-  - service: media_player.turn_on
+      old_state: Pre
+      new_state: Live
+actions:
+  - action: media_player.turn_on
     target:
       entity_id: media_player.living_room_tv
-  - service: notify.mobile_app_my_phone
-    data:
-      message: "The Broncos game is starting now!"
 ```
+
+`team` is the name you chose when you added the integration. Events usually arrive within a minute of the change showing on nrl.com.
+
+## About the data
+
+- Scores, plays, stats and badges come straight from [nrl.com](https://www.nrl.com) to your Home Assistant and browser. Nothing is sent anywhere else, and no account is needed.
+- nrl.com doesn't offer this as an official service. It can change or stop without notice.
+- [nrl.com's terms](https://www.nrl.com/terms-of-use) allow personal, non-commercial use. Use this at home, and don't republish what it shows.
+- This project isn't affiliated with, endorsed by or sponsored by the National Rugby League or any club. Names, logos and badges belong to their owners.
+
+## Problems
+
+- **The sensor is unavailable:** nrl.com didn't answer. It tries again by itself.
+- **The wrong team or no matches:** check the competition you chose. Some competitions aren't played every year.
+- **Anything else:** [open an issue](https://github.com/spicerackk/nrl-tracker-for-ha/issues) with your Home Assistant version, your team and competition, and any `nrl_scores` lines from **Settings > System > Logs**.
 
 ## Development
 
-The frontend cards are located in `custom_components/nrl_scores/frontend/`. They use standard Web Components and require no build step to get started, making it easy to tweak!
+The cards are plain web components in `custom_components/nrl_scores/frontend/`, with no build step. To run the tests with Python 3.14:
+
+```sh
+pip install -r requirements-test.txt ruff
+ruff check .
+pytest
+```
+
+## Licence
+
+The code is under the [MIT licence](LICENSE). It doesn't cover nrl.com's data, names or logos.

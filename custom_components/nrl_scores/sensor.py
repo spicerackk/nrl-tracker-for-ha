@@ -1,156 +1,144 @@
-"""Sensor platform for NRL Scores."""
+"""Sensor for one team's current match."""
 from __future__ import annotations
 
-import logging
-from datetime import datetime
+from typing import Any
 
 from homeassistant.components.sensor import SensorEntity
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN
-from .coordinator import NRLDataUpdateCoordinator
+from .const import (
+    EVENT_SCORE,
+    EVENT_STATE,
+    MATCH_MODE_LIVE,
+    MATCH_MODE_POST,
+    MATCH_MODE_PRE,
+)
+from .coordinator import NRLConfigEntry, NRLDataUpdateCoordinator, badge
 
-_LOGGER = logging.getLogger(__name__)
+STATES = {MATCH_MODE_PRE: "PRE", MATCH_MODE_LIVE: "IN", MATCH_MODE_POST: "POST"}
+
 
 async def async_setup_entry(
-    hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
+    hass: HomeAssistant,
+    entry: NRLConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    """Set up the sensor platform."""
-    coordinator: NRLDataUpdateCoordinator = hass.data[DOMAIN][entry.entry_id]
+    """Set up the sensor."""
+    async_add_entities([NRLScoreSensor(entry.runtime_data, entry)])
 
-    async_add_entities([NRLScoreSensor(coordinator, entry)])
 
 class NRLScoreSensor(CoordinatorEntity[NRLDataUpdateCoordinator], SensorEntity):
-    """Representation of a NRL Score Sensor compatible with ha-teamtracker cards."""
+    """A team's match, with attributes that ha-teamtracker cards understand."""
 
-    def __init__(self, coordinator: NRLDataUpdateCoordinator, entry: ConfigEntry) -> None:
-        """Initialize the sensor."""
+    _attr_icon = "mdi:rugby"
+    _attr_attribution = "Data from nrl.com"
+    # Too big, and changing too often, to keep in the history database
+    _unrecorded_attributes = frozenset({"round_fixtures", "plays", "ladder"})
+
+    def __init__(self, coordinator: NRLDataUpdateCoordinator, entry: NRLConfigEntry) -> None:
+        """Initialise."""
         super().__init__(coordinator)
-        self.entry = entry
         self._attr_name = f"NRL {coordinator.team_name}"
         self._attr_unique_id = f"{entry.entry_id}_score"
-        self._attr_icon = "mdi:rugby"
+        self._last = coordinator.data or {}
 
     @property
-    def native_value(self) -> str | None:
-        """Return the state of the sensor (PRE, IN, POST, NOT_FOUND)."""
-        if not self.coordinator.data:
-            return "NOT_FOUND"
-        
-        mode = self.coordinator.data.get("match_mode", "")
-        if mode == "Pre":
-            return "PRE"
-        elif mode == "Live":
-            return "IN"
-        elif mode == "Post":
-            return "POST"
-        
-        return "NOT_FOUND"
+    def native_value(self) -> str:
+        """Return PRE, IN, POST or NOT_FOUND."""
+        return STATES.get((self.coordinator.data or {}).get("match_mode"), "NOT_FOUND")
 
     @property
-    def extra_state_attributes(self) -> dict:
-        """Return ha-teamtracker compatible state attributes."""
-        if not self.coordinator.data:
-            return {}
-            
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return ha-teamtracker compatible attributes."""
         data = self.coordinator.data
-        my_team = self.coordinator.team_name
-        
-        # Determine if my team is home or away
-        home_team = data.get("home_team")
-        away_team = data.get("away_team")
-        is_home = False
-        if home_team and my_team:
-            is_home = (home_team in my_team or my_team in home_team)
-        
-        if is_home:
-            team_name = home_team
-            team_score = data.get("home_score")
-            team_theme = data.get("home_theme", "nrl")
-            opp_name = away_team
-            opp_score = data.get("away_score")
-            opp_theme = data.get("away_theme", "nrl")
-        else:
-            team_name = away_team
-            team_score = data.get("away_score")
-            team_theme = data.get("away_theme", "nrl")
-            opp_name = home_team
-            opp_score = data.get("home_score")
-            opp_theme = data.get("home_theme", "nrl")
-            
-        # Parse kickoff for kickoff_in logic (Optional but good for frontend)
-        date_str = data.get("kick_off_time")
-        
-        attrs = {
-            "team_abbr": my_team[:3].upper() if my_team else "UNK",
-            "opponent_abbr": opp_name[:3].upper() if opp_name else "UNK",
-            "date": data.get("kick_off_time"),
-            "kickoff_in": data.get("kick_off_time"),
-            "venue": data.get("venue"),
-            "location": data.get("venue_city"),
-            "home_team": home_team,
-            "away_team": away_team,
-            "home_score": data.get("home_score"),
-            "away_score": data.get("away_score"),
-            "home_theme": data.get("home_theme"),
-            "away_theme": data.get("away_theme"),
-            "team_score": data.get("my_team_score"),
-            "opponent_score": data.get("opponent_score"),
-            "team_homeaway": "home" if is_home else "away",
-            "opponent_homeaway": "away" if is_home else "home",
-            "team_logo": "https://www.nrl.com/.theme/" + (data.get("home_theme") or "nrl") + "/badge.svg" if is_home else "https://www.nrl.com/.theme/" + (data.get("away_theme") or "nrl") + "/badge.svg",
-            "opponent_logo": "https://www.nrl.com/.theme/" + (data.get("away_theme") or "nrl") + "/badge.svg" if is_home else "https://www.nrl.com/.theme/" + (data.get("home_theme") or "nrl") + "/badge.svg",
-            "quarter": data.get("match_state"),
-            "clock": data.get("game_time"),
-            "league": "NRL",
-            "round": data.get("round"),
-            "round_fixtures": data.get("round_fixtures", []),
-            "plays": data.get("plays", []),
-            
-            # New Advanced Stats & Ladder Data
-            "possession": data.get("possession"),
-            "completion_rate_home": data.get("completion_rate_home"),
-            "completion_rate_away": data.get("completion_rate_away"),
-            "ladder_position": data.get("ladder_position"),
-            "team_form": data.get("team_form"),
-            "ladder": data.get("ladder", [])
+        if not data:
+            return {}
+        is_home = data["is_home"]
+        ours, theirs = ("home", "away") if is_home else ("away", "home")
+        return {
+            "league": self.coordinator.competition_name,
+            "team_name": data[f"{ours}_team"],
+            "team_abbr": data[f"{ours}_team"][:3].upper(),
+            "team_score": data["my_team_score"],
+            "team_homeaway": ours,
+            "team_logo": badge(data[f"{ours}_theme"]),
+            "opponent_name": data[f"{theirs}_team"],
+            "opponent_abbr": data[f"{theirs}_team"][:3].upper(),
+            "opponent_score": data["opponent_score"],
+            "opponent_homeaway": theirs,
+            "opponent_logo": badge(data[f"{theirs}_theme"]),
+            "date": data["kick_off_time"],
+            "kickoff_in": data["kick_off_time"],
+            "venue": data["venue"],
+            "location": data["venue_city"],
+            "quarter": data["match_state"],
+            "clock": data["game_time"],
+            **{
+                key: data[key]
+                for key in (
+                    "home_team",
+                    "away_team",
+                    "home_score",
+                    "away_score",
+                    "home_theme",
+                    "away_theme",
+                    "round",
+                    "round_fixtures",
+                    "plays",
+                    "possession",
+                    "completion_rate_home",
+                    "completion_rate_away",
+                    "ladder_position",
+                    "team_form",
+                    "ladder",
+                )
+            },
         }
-        return attrs
 
     @callback
     def _handle_coordinator_update(self) -> None:
-        """Handle updated data from the coordinator."""
-        if self.coordinator.data:
-            new_score = self.coordinator.data.get("my_team_score")
-            new_opp_score = self.coordinator.data.get("opponent_score")
-            new_state = self.coordinator.data.get("match_state")
-            
-            old_score = getattr(self, "_last_my_score", None)
-            old_opp_score = getattr(self, "_last_opp_score", None)
-            
-            if old_score is not None and old_opp_score is not None:
-                if new_score != old_score or new_opp_score != old_opp_score:
-                    self.hass.bus.async_fire("nrl_score_update", {
-                        "team": self.coordinator.team_name,
-                        "team_score": new_score,
-                        "opponent_score": new_opp_score,
-                        "home_team": self.coordinator.data.get("home_team"),
-                        "away_team": self.coordinator.data.get("away_team"),
-                    })
-                    
-            old_state = getattr(self, "_last_match_state", None)
-            if old_state is not None and new_state != old_state:
-                self.hass.bus.async_fire("nrl_match_state_change", {
-                    "team": self.coordinator.team_name,
-                    "old_state": old_state,
-                    "new_state": new_state,
-                })
-                
-            self._last_my_score = new_score
-            self._last_opp_score = new_opp_score
-            self._last_match_state = new_state
-            
+        """Save the new state, then tell automations what changed."""
         super()._handle_coordinator_update()
+        new, old = self.coordinator.data or {}, self._last
+        if not self.coordinator.last_update_success or not new:
+            return
+        self._last = new
+        # Moving on to the next match isn't a score or a change of state
+        if not old or old["match_id"] != new["match_id"]:
+            return
+
+        about = {
+            "entity_id": self.entity_id,
+            "team": self.coordinator.team_name,
+            "home_team": new["home_team"],
+            "away_team": new["away_team"],
+        }
+        scores = (new["my_team_score"], new["opponent_score"])
+        before = (old["my_team_score"], old["opponent_score"])
+        if scores != before:
+            up = [now > then for now, then in zip(scores, before, strict=True)]
+            self.hass.bus.async_fire(
+                EVENT_SCORE,
+                {
+                    **about,
+                    "team_score": scores[0],
+                    "opponent_score": scores[1],
+                    "previous_team_score": before[0],
+                    "previous_opponent_score": before[1],
+                    # None is a correction, such as a try taken away
+                    "scored_by": "both" if all(up) else "team" if up[0] else "opponent" if up[1] else None,
+                },
+            )
+        if (old["match_mode"], old["match_state"]) != (new["match_mode"], new["match_state"]):
+            self.hass.bus.async_fire(
+                EVENT_STATE,
+                {
+                    **about,
+                    "old_state": old["match_mode"],
+                    "new_state": new["match_mode"],
+                    "old_period": old["match_state"],
+                    "new_period": new["match_state"],
+                },
+            )

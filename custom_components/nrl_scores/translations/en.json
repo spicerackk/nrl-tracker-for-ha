@@ -2,22 +2,22 @@
   "config": {
     "step": {
       "user": {
-        "title": "NRL Scores Setup",
-        "description": "Select your favorite NRL team to track their live scores.",
+        "title": "NRL Tracker",
+        "description": "Choose a competition. You can add NRL Tracker again to follow more teams.",
+        "data": {
+          "competition": "Competition"
+        }
+      },
+      "team": {
+        "title": "NRL Tracker",
+        "description": "Choose the team to follow.",
         "data": {
           "team": "Team"
         }
       }
     },
     "abort": {
-      "already_configured": "This team is already configured."
-    }
-  },
-  "entity": {
-    "sensor": {
-      "score": {
-        "name": "Score"
-      }
+      "already_configured": "You're already following this team in this competition."
     }
   }
 }
