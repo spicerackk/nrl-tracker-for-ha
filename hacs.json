@@ -1,5 +1,4 @@
 {
   "name": "NRL Tracker for Home Assistant",
-  "render_readme": true,
-  "iot_class": "Cloud Polling"
+  "homeassistant": "2026.3.0"
 }

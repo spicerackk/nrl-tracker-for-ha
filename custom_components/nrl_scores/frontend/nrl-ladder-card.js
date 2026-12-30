@@ -1,3 +1,6 @@
+(() => {
+const esc = (x) => String(x ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
 class NRLLadderCard extends HTMLElement {
   set hass(hass) {
     if (!this.content) {
@@ -11,10 +14,12 @@ class NRLLadderCard extends HTMLElement {
       this.content = this.querySelector('#ladder-container');
     }
     
-    if (!this.config || !this.config.entity) return;
+    if (!this.config) return;
     const stateObj = hass.states[this.config.entity];
+    if (this.drawn && this.drawn === stateObj) return; // nothing new for this team
+    this.drawn = stateObj;
     if (!stateObj) {
-      this.content.innerHTML = `<div style="color: red;">Entity not found: ${this.config.entity}</div>`;
+      this.content.innerHTML = `<div>${this.config.entity ? `Entity not found: ${esc(this.config.entity)}` : "Choose any NRL Tracker sensor."}</div>`;
       return;
     }
     
@@ -29,6 +34,7 @@ class NRLLadderCard extends HTMLElement {
         .ladder-table { width: 100%; border-collapse: collapse; text-align: center; font-size: 14px; }
         .ladder-table th { padding: 8px 4px; font-weight: bold; border-bottom: 1px solid var(--divider-color); color: var(--secondary-text-color); }
         .ladder-table td { padding: 8px 4px; border-bottom: 1px solid var(--divider-color); }
+        .ladder-table .own { background: rgba(128, 128, 128, 0.18); }
         .ladder-team { display: flex; align-items: center; text-align: left; gap: 8px; font-weight: bold; }
         .ladder-logo { width: 24px; height: 24px; object-fit: contain; }
       </style>
@@ -50,20 +56,20 @@ class NRLLadderCard extends HTMLElement {
     
     attrs.ladder.forEach(team => {
       html += `
-        <tr>
-          <td style="text-align: left;">${team.position}</td>
+        <tr${team.team === attrs.team_name ? ' class="own"' : ''}>
+          <td style="text-align: left;">${esc(team.position)}</td>
           <td>
             <div class="ladder-team">
-              <img src="${team.logo}" class="ladder-logo" onerror="this.style.display='none'">
-              ${team.team}
+              <img src="${esc(team.logo)}" class="ladder-logo" onerror="this.style.display='none'">
+              ${esc(team.team)}
             </div>
           </td>
-          <td>${team.played}</td>
-          <td>${team.wins}</td>
-          <td>${team.drawn}</td>
-          <td>${team.lost}</td>
-          <td>${team.diff}</td>
-          <td style="font-weight: bold;">${team.points}</td>
+          <td>${esc(team.played)}</td>
+          <td>${esc(team.wins)}</td>
+          <td>${esc(team.drawn)}</td>
+          <td>${esc(team.lost)}</td>
+          <td>${esc(team.diff)}</td>
+          <td style="font-weight: bold;">${esc(team.points)}</td>
         </tr>
       `;
     });
@@ -73,71 +79,35 @@ class NRLLadderCard extends HTMLElement {
   }
 
   setConfig(config) {
-    if (!config.entity) {
-      throw new Error('You need to define an entity');
-    }
     this.config = config;
+    this.drawn = null;
   }
 
   getCardSize() {
     return 10;
   }
 
-  static getConfigElement() {
-    return document.createElement("nrl-ladder-card-editor");
+  static getConfigForm() {
+    return {
+      schema: [{ name: 'entity', required: true, selector: { entity: { filter: { integration: 'nrl_scores', domain: 'sensor' } } } }],
+      computeLabel: () => 'Any NRL Tracker sensor in that competition',
+    };
   }
 
-  static getStubConfig() {
-    return { entity: "" };
-  }
-}
-
-class NRLLadderCardEditor extends HTMLElement {
-  setConfig(config) {
-    this._config = config;
-    if (this.innerHTML) {
-      this.updateEditor();
-    }
-  }
-
-  configChanged(newConfig) {
-    const event = new Event("config-changed", { bubbles: true, composed: true });
-    event.detail = { config: newConfig };
-    this.dispatchEvent(event);
-  }
-
-  connectedCallback() {
-    if (!this.innerHTML) {
-      this.innerHTML = `
-        <div style="margin-bottom: 16px;">
-          <ha-entity-picker label="Entity" allow-custom-entity></ha-entity-picker>
-        </div>
-      `;
-      const picker = this.querySelector('ha-entity-picker');
-      picker.includeDomains = ["sensor"];
-      picker.addEventListener('value-changed', (ev) => {
-        if (!this._config) return;
-        this.configChanged({ ...this._config, entity: ev.detail.value });
-      });
-    }
-    this.updateEditor();
-  }
-
-  updateEditor() {
-    if (!this.innerHTML || !this._config) return;
-    const picker = this.querySelector('ha-entity-picker');
-    if (picker) {
-      picker.value = this._config.entity;
-    }
+  static getStubConfig(hass) {
+    return { entity: Object.keys(hass?.states || {}).find((id) => id.startsWith('sensor.nrl_')) || '' };
   }
 }
 
-customElements.define('nrl-ladder-card-editor', NRLLadderCardEditor);
-customElements.define('nrl-ladder-card', NRLLadderCard);
-window.customCards = window.customCards || [];
-window.customCards.push({
-  type: "nrl-ladder-card",
-  name: "NRL Ladder Card",
-  description: "A custom card to display the NRL Ladder.",
-  preview: true
-});
+if (!customElements.get('nrl-ladder-card')) {
+  customElements.define('nrl-ladder-card', NRLLadderCard);
+  window.customCards = window.customCards || [];
+  window.customCards.push({
+    type: 'nrl-ladder-card',
+    name: 'NRL Ladder Card',
+    description: "The ladder for your team's competition.",
+    preview: true,
+    documentationURL: 'https://github.com/spicerackk/nrl-tracker-for-ha',
+  });
+}
+})();
